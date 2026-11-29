@@ -557,6 +557,44 @@ func TestMirrorEnterAndSpaceActivateExactlyOnce(t *testing.T) {
 	}
 }
 
+// A key the host canceled is not the scene's (UI Events: a canceled keydown has
+// no default action; the text layer has always honoured it, "host keys first").
+// The mirror's keydown did not: a page that prevented Shift+Enter in a capture
+// listener still had the scene hear Enter and insert a line break
+// (go-notebook/playground#40), until the first keystroke moved the focus to the
+// text layer.
+func TestMirrorKeyTheHostCanceledIsNotTheScenes(t *testing.T) {
+	ctx := a11yPage(t)
+	s := slices.Clone(sample)
+	s[0].Focused = true
+	setNodes(t, ctx, sample)
+	ev[any](t, ctx, `focusSurface()`)
+	setNodesNow(t, ctx, s)
+
+	ev[any](t, ctx, `window.__clicks = []; window.__keys = []; window.__consume = true;
+		document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey) e.preventDefault(); }, true)`)
+	if err := chromedp.Do(ctx, chromedp.KeyEvent(kb.Enter, chromedp.KeyModifiers(chromedp.ModifierShift))); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if got := ev[[]string](t, ctx, `window.__keys`); len(got) != 0 {
+		t.Errorf("the scene heard %q of a Shift+Enter the page canceled", got)
+	}
+	// (Not asserted: the clicks. DevTools' Input.dispatchKeyEvent sends the
+	// keypress of a key with text even when its keydown was canceled, which a
+	// real keyboard does not, so the browser clicks the button here.)
+
+	// A key the page leaves alone still reaches the scene.
+	ev[any](t, ctx, `window.__keys = []`)
+	if err := chromedp.Do(ctx, chromedp.KeyEvent(kb.Enter)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if got := ev[[]string](t, ctx, `window.__keys`); !slices.Equal(got, []string{"down Enter"}) {
+		t.Errorf("an Enter the page did not cancel: the scene heard %q", got)
+	}
+}
+
 // A tree above the cap builds a bounded DOM: the cap refuses the rest, keeps
 // the focused node, and says the view is truncated.
 func TestMirrorCapsALargeTree(t *testing.T) {

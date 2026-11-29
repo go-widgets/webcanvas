@@ -413,6 +413,12 @@ func MountWith(canvas js.Value, app App, p Presenter) *Surface {
 			}
 		})
 		on(&s.keys, target, "keydown", nil, func(ev js.Value) {
+			// Host keys first, as in the text layer: a key the page canceled
+			// before it got here (a capture listener; UI Events: a canceled
+			// keydown has no default action) is not the scene's.
+			if ev.Get("defaultPrevented").Bool() {
+				return
+			}
 			key := ev.Get("key").String()
 			if gate.hold(pageClipboard.Load() != nil, key, ev.Get("ctrlKey").Bool(), ev.Get("metaKey").Bool(), ev.Get("altKey").Bool()) {
 				// Not prevented: the browser's default action fires paste.
